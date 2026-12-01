@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>West Realty | Property Intelligence Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f8fb;color:#0b1730}
+    .navy{background:#062746}.gold{color:#d9a52a}.gold-bg{background:#d9a52a}
+    .green{color:#1c9b4b}.green-bg{background:#1c9b4b}
+    .glass{background:rgba(255,255,255,.92);backdrop-filter:blur(12px)}
+    .card{background:#fff;border:1px solid #e1e8ef;border-radius:18px;box-shadow:0 8px 28px rgba(9,39,70,.06)}
+    .sidebar{background:linear-gradient(180deg,#062746 0%,#0a3155 100%)}
+    .active{background:#d9a52a;color:#071d34}
+    .metric{min-height:118px}
+    .tab{transition:.2s}.tab:hover{transform:translateY(-1px)}
+    .map-bg{background:radial-gradient(circle at 50% 45%,#dff6e6 0,#edf9f0 35%,#f8fbfd 75%)}
+    .hidden-page{display:none}
+    .loader{border:3px solid #e5e7eb;border-top-color:#d9a52a;border-radius:50%;width:22px;height:22px;animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @media(max-width:900px){.desktop-only{display:none}.sidebar{position:fixed;z-index:40;left:-280px;transition:.25s}.sidebar.open{left:0}.main{margin-left:0!important}.mobile-header{display:flex!important}}
+  </style>
+</head>
+<body>
+<div id="app">
+  <header class="mobile-header hidden items-center justify-between px-5 py-4 navy text-white">
+    <div class="font-black text-lg"><span class="gold">WEST</span> REALTY</div>
+    <button onclick="toggleSidebar()"><i data-lucide="menu"></i></button>
+  </header>
+
+  <aside id="sidebar" class="sidebar fixed top-0 bottom-0 left-0 w-[260px] text-white p-5 z-50">
+    <div class="flex items-center gap-3 mb-8">
+      <div class="w-10 h-10 rounded-xl gold-bg text-[#082747] grid place-items-center font-black text-xl">W</div>
+      <div><div class="font-black tracking-wide">WEST REALTY</div><div class="text-[9px] tracking-[4px] text-slate-300">PROPERTY INTELLIGENCE</div></div>
+    </div>
+    <nav class="space-y-2">
+      <button class="nav-btn active w-full flex gap-3 items-center px-4 py-3 rounded-xl font-semibold text-sm" data-page="dashboard"><i data-lucide="layout-dashboard"></i>Dashboard</button>
+      <button class="nav-btn w-full flex gap-3 items-center px-4 py-3 rounded-xl font-semibold text-sm" data-page="estimate"><i data-lucide="calculator"></i>Estimate Price</button>
+      <button class="nav-btn w-full flex gap-3 items-center px-4 py-3 rounded-xl font-semibold text-sm" data-page="forecast"><i data-lucide="trending-up"></i>Forecast Value</button>
+      <button class="nav-btn w-full flex gap-3 items-center px-4 py-3 rounded-xl font-semibold text-sm" data-page="insights"><i data-lucide="bar-chart-3"></i>Market Insights</button>
+      <button class="nav-btn w-full flex gap-3 items-center px-4 py-3 rounded-xl font-semibold text-sm" data-page="map"><i data-lucide="map"></i>Location Map</button>
+      <button class="nav-btn w-full flex gap-3 items-center px-4 py-3 rounded-xl font-semibold text-sm" data-page="compare"><i data-lucide="scale"></i>Compare Locations</button>
+      <button class="nav-btn w-full flex gap-3 items-center px-4 py-3 rounded-xl font-semibold text-sm" data-page="saved"><i data-lucide="bookmark"></i>Saved Analysis</button>
+    </nav>
+    <button onclick="downloadReport()" class="absolute bottom-6 left-5 right-5 border border-slate-400/40 rounded-xl py-3 flex justify-center gap-2 text-sm"><i data-lucide="download"></i>Download Report</button>
+  </aside>
+
+  <main class="main ml-[260px] min-h-screen">
+    <header class="hidden md:flex bg-white border-b px-8 py-4 justify-between items-center sticky top-0 z-30">
+      <div><div class="text-xl font-black">Nigeria Property Valuation & Forecast Advisor</div><div class="text-xs text-slate-500">Data-driven property intelligence across Nigeria</div></div>
+      <div class="flex items-center gap-3"><span id="apiStatus" class="text-xs px-3 py-1 rounded-full bg-slate-100">Checking API...</span><button class="w-10 h-10 rounded-full bg-slate-100"><i data-lucide="user"></i></button></div>
+    </header>
+
+    <div class="p-5 md:p-8 max-w-[1500px] mx-auto">
+      <section id="page-dashboard" class="page">
+        <div class="mb-6"><h1 class="text-3xl font-black">Welcome back</h1><p class="text-slate-500">Here's a snapshot of Nigeria's property market.</p></div>
+        <div id="metrics" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-5"></div>
+        <div class="grid xl:grid-cols-[1.8fr_1fr] gap-5">
+          <div class="card p-5"><div class="flex justify-between mb-3"><div><h2 class="font-bold">Nigeria Property Price Trend</h2><p class="text-xs text-slate-500">National market index</p></div><select id="dashYear" class="border rounded-lg px-3 py-2 text-sm"><option>2026</option><option>2025</option></select></div><canvas id="trendChart" height="110"></canvas></div>
+          <div class="card p-5"><h2 class="font-bold mb-4">Top Growth Locations (YoY)</h2><div id="growthList" class="space-y-3"></div></div>
+        </div>
+        <div class="card p-5 mt-5"><h2 class="font-bold mb-4">Quick Property Estimate</h2><div class="grid md:grid-cols-4 gap-3"><select id="qState" class="border rounded-xl p-3"></select><select id="qLocation" class="border rounded-xl p-3"></select><select id="qType" class="border rounded-xl p-3"></select><button onclick="quickEstimate()" class="green-bg text-white rounded-xl font-bold">Get Estimate</button></div><div id="quickResult" class="mt-4"></div></div>
+      </section>
+
+      <section id="page-estimate" class="page hidden-page">
+        ${PageTitle({title:"Property Price Estimate",subtitle:"Get the estimated market value for a property in any supported Nigerian location.",icon:"calculator"})}
+        <div class="card p-6">${EstimateForm()}</div>
+        <div id="estimateResult" class="mt-5"></div>
+      </section>
+
+      <section id="page-forecast" class="page hidden-page">
+        ${PageTitle({title:"Future Value Forecast",subtitle:"Project property value across multiple scenarios and time horizons.",icon:"trending-up"})}
+        <div class="card p-6">${ForecastForm()}</div>
+        <div id="forecastResult" class="mt-5"></div>
+      </section>
+
+      <section id="page-insights" class="page hidden-page">
+        <PageTitle title="Market Insights" subtitle="Track price momentum, rental yields, market cycles and risk indicators." icon="bar-chart-3"/>
+        <div id="insightsGrid" class="grid lg:grid-cols-2 gap-5"></div>
+      </section>
+
+      <section id="page-map" class="page hidden-page">
+        <PageTitle title="Location Insights & Map" subtitle="Explore indicative prices, growth rates and market tiers by location." icon="map"/>
+        <div class="card p-6 map-bg min-h-[620px]">
+          <div class="grid lg:grid-cols-[1fr_330px] gap-6">
+            <div class="relative rounded-2xl bg-white/70 min-h-[520px] overflow-hidden border">
+              <div class="absolute inset-0 flex items-center justify-center">
+                <div class="w-[78%] h-[78%] border-[18px] border-green-200 rounded-[48%_52%_45%_55%] rotate-[-8deg] opacity-80"></div>
+                <div class="absolute w-[58%] h-[58%] border-[12px] border-green-300 rounded-[55%_45%_52%_48%] rotate-[10deg]"></div>
+                <div class="absolute text-center"><div class="text-5xl font-black text-green-700">NG</div><div class="text-sm text-slate-500">Nigeria location intelligence</div></div>
+              </div>
+              <div id="mapPins"></div>
+            </div>
+            <div class="card p-5 h-fit"><h3 class="font-bold mb-3">Quick Location Search</h3><input id="mapSearch" placeholder="Search a location..." class="w-full border rounded-xl p-3 mb-4"/><div id="mapDetails"></div><hr class="my-5"/><h3 class="font-bold mb-3">Market Tier Legend</h3><div class="space-y-3 text-sm"><div><b class="text-green-800">Prime City Core</b><div class="text-slate-500">Highest prices, strong growth</div></div><div><b class="text-green-600">Urban Core</b><div class="text-slate-500">High prices, steady growth</div></div><div><b class="text-lime-600">Secondary / Suburban</b><div class="text-slate-500">Moderate prices, progressive growth</div></div><div><b class="text-amber-600">Emerging</b><div class="text-slate-500">Lower prices, higher upside potential</div></div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="page-compare" class="page hidden-page">
+        <PageTitle title="Compare Locations" subtitle="Compare current prices, forecasts, yields and growth potential side-by-side." icon="scale"/>
+        <div class="card p-6 mb-5"><div class="grid md:grid-cols-4 gap-3" id="compareSelectors"></div><button onclick="runCompare()" class="mt-4 gold-bg px-5 py-3 rounded-xl font-bold">Compare Markets</button></div>
+        <div id="compareResult"></div>
+      </section>
+
+      <section id="page-saved" class="page hidden-page">
+        <PageTitle title="Saved Analysis" subtitle="Review saved valuation and forecast scenarios." icon="bookmark"/>
+        <div id="savedResult" class="space-y-3"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000/api";
+let metadata = {states:[], locations:[], property_types:[]};
+let trendChart;
+
+function PageTitle({title,subtitle,icon}) {
+  return `<div class="mb-6"><div class="flex gap-3 items-center"><div class="w-11 h-11 rounded-xl bg-green-50 text-green-700 grid place-items-center"><i data-lucide="${icon}"></i></div><div><h1 class="text-3xl font-black">${title}</h1><p class="text-slate-500">${subtitle}</p></div></div></div>`;
+}
+function EstimateForm(){ return `<div class="grid md:grid-cols-3 gap-4">
+  <select id="eState" class="border rounded-xl p-3"></select><select id="eLocation" class="border rounded-xl p-3"></select><select id="eType" class="border rounded-xl p-3"></select>
+  <input id="eBedrooms" type="number" min="0" value="3" placeholder="Bedrooms" class="border rounded-xl p-3"/>
+  <input id="eBathrooms" type="number" min="0" value="3" placeholder="Bathrooms" class="border rounded-xl p-3"/>
+  <input id="eLand" type="number" min="0" value="500" placeholder="Land size (sqm)" class="border rounded-xl p-3"/>
+  <button onclick="estimate()" class="md:col-span-3 green-bg text-white rounded-xl py-3 font-bold">Estimate Property Price</button>
+</div>`}
+function ForecastForm(){ return `<div class="grid md:grid-cols-4 gap-4">
+  <select id="fLocation" class="border rounded-xl p-3"></select><select id="fType" class="border rounded-xl p-3"></select>
+  <select id="fYear" class="border rounded-xl p-3"><option>2030</option><option>2035</option><option selected>2040</option></select>
+  <select id="fScenario" class="border rounded-xl p-3"><option>base</option><option>optimistic</option><option>conservative</option></select>
+  <button onclick="forecast()" class="md:col-span-4 gold-bg rounded-xl py-3 font-bold">Run Forecast</button>
+</div>`}
+
+function fillSelect(id, values, labelFn=(x)=>x){
+  const el=document.getElementById(id); if(!el) return;
+  el.innerHTML=values.map(v=>`<option value="${v}">${labelFn(v)}</option>`).join("");
+}
+function populateAll(){
+  fillSelect("qState",metadata.states); fillSelect("qLocation",metadata.locations.map(x=>x.name)); fillSelect("qType",metadata.property_types);
+  fillSelect("eState",metadata.states); fillSelect("eLocation",metadata.locations.map(x=>x.name)); fillSelect("eType",metadata.property_types);
+  fillSelect("fLocation",metadata.locations.map(x=>x.name)); fillSelect("fType",metadata.property_types);
+  document.getElementById("compareSelectors").innerHTML = [0,1,2,3].map(i=>`<select id="c${i}" class="border rounded-xl p-3">${metadata.locations.map(x=>`<option>${x.name}</option>`).join("")}</select>`).join("");
+}
+async function get(path, options={}){ const r=await fetch(API+path,options); if(!r.ok) throw new Error(await r.text()); return r.json(); }
+
+async function init(){
+  try{
+    metadata=await get("/metadata");
+    populateAll();
+    const d=await get("/dashboard");
+    renderDashboard(d);
+    renderInsights(await get("/market-insights"));
+    renderMap(d.locations);
+    renderSaved(await get("/saved"));
+    document.getElementById("apiStatus").textContent="API Connected";
+    document.getElementById("apiStatus").className="text-xs px-3 py-1 rounded-full bg-green-100 text-green-700";
+  }catch(e){ document.getElementById("apiStatus").textContent="API Offline"; console.error(e); }
+  lucide.createIcons();
+}
+function renderDashboard(d){
+  document.getElementById("metrics").innerHTML=[
+    ["Average Price",d.average_price,"+"+d.yoy_growth+"% YoY","building-2"],
+    ["Est. Gross Rental Yield",d.rental_yield+"%","Annual yield benchmark","layers"],
+    ["Data Coverage",d.coverage,"36 States + FCT","database"],
+    ["Forecast Horizon","Up to 2040","Scenario-based forecasts","trending-up"]
+  ].map(x=>`<div class="card metric p-5"><div class="flex justify-between"><span class="text-sm text-slate-500">${x[0]}</span><i data-lucide="${x[3]}" class="text-green-600"></i></div><div class="text-2xl font-black mt-2">${x[1]}</div><div class="text-xs text-green-600 font-semibold mt-1">${x[2]}</div></div>`).join("");
+  document.getElementById("growthList").innerHTML=d.top_growth.map(x=>`<div class="flex justify-between border-b last:border-0 pb-3 last:pb-0"><span>${x.location}</span><b class="text-green-600">+${x.growth}%</b></div>`).join("");
+  if(trendChart) trendChart.destroy();
+  trendChart=new Chart(document.getElementById("trendChart"),{type:"line",data:{labels:d.trend.years,datasets:[{label:"National average",data:d.trend.values,borderWidth:3,tension:.35,fill:true}]},options:{plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>"₦"+(v/1e6).toFixed(0)+"M"}}}}});
+  lucide.createIcons();
+}
+async function quickEstimate(){const x=await get(`/estimate?location=${encodeURIComponent(qLocation.value)}&property_type=${encodeURIComponent(qType.value)}&bedrooms=3&bathrooms=3&land_size=500`);document.getElementById("quickResult").innerHTML=resultCard(x);}
+async function estimate(){const x=await get(`/estimate?location=${encodeURIComponent(eLocation.value)}&property_type=${encodeURIComponent(eType.value)}&bedrooms=${eBedrooms.value}&bathrooms=${eBathrooms.value}&land_size=${eLand.value}`);document.getElementById("estimateResult").innerHTML=resultCard(x);saveCandidate(x,"estimate");}
+function resultCard(x){return `<div class="card p-6"><div class="grid md:grid-cols-4 gap-5"><div><div class="text-xs text-slate-500">Estimated Property Value</div><div class="text-3xl font-black text-green-700">${x.formatted_price}</div></div><div><div class="text-xs text-slate-500">Rental Yield</div><div class="text-2xl font-black">${x.rental_yield}%</div></div><div><div class="text-xs text-slate-500">Market Tier</div><div class="text-2xl font-black">${x.market_tier}</div></div><div><div class="text-xs text-slate-500">Confidence</div><div class="text-2xl font-black">${x.confidence}</div></div></div><p class="mt-5 text-sm text-slate-600">${x.explanation}</p></div>`}
+async function forecast(){const x=await get(`/forecast?location=${encodeURIComponent(fLocation.value)}&property_type=${encodeURIComponent(fType.value)}&target_year=${fYear.value}&scenario=${fScenario.value}`);document.getElementById("forecastResult").innerHTML=`<div class="card p-6"><div class="grid md:grid-cols-3 gap-5 mb-5"><div><div class="text-xs text-slate-500">Projected Property Value</div><div class="text-3xl font-black text-green-700">${x.formatted_value}</div></div><div><div class="text-xs text-slate-500">Total Growth</div><div class="text-2xl font-black text-green-600">+${x.total_growth}%</div></div><div><div class="text-xs text-slate-500">Annualised Rate</div><div class="text-2xl font-black">${x.cagr}%</div></div></div><canvas id="forecastChart" height="100"></canvas><div class="mt-4 grid md:grid-cols-3 gap-3">${Object.entries(x.scenarios).map(([k,v])=>`<div class="border rounded-xl p-4"><b class="capitalize">${k}</b><div class="text-xl font-black">${v.formatted}</div></div>`).join("")}</div></div>`;new Chart(document.getElementById("forecastChart"),{type:"line",data:{labels:x.years,datasets:Object.entries(x.series).map(([k,v])=>({label:k,data:v,borderWidth:2,tension:.35}))},options:{plugins:{legend:{position:"bottom"}}}});saveCandidate(x,"forecast");}
+async function saveCandidate(x,type){
+  if(!x) return;
+  try{
+    const value=x.formatted_price || x.formatted_value || "Analysis";
+    await fetch(API+"/saved",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({title:`${type==="estimate"?"Property estimate":"Property forecast"} — ${x.location||"Selected location"}`,value,type,data:x})});
+    renderSaved(await get("/saved"));
+  }catch(e){console.error("Save failed",e);}
+}
+async function renderInsights(d){document.getElementById("insightsGrid").innerHTML=`<div class="card p-6"><h2 class="font-bold mb-4">Market Direction</h2><div class="text-4xl font-black text-green-700">${d.direction}</div><p class="text-slate-500 mt-2">${d.direction_explanation}</p><div class="mt-5 space-y-3">${d.indicators.map(i=>`<div class="flex justify-between border-b pb-2"><span>${i.name}</span><b>${i.value}</b></div>`).join("")}</div></div><div class="card p-6"><h2 class="font-bold mb-4">Market Cycle Signals</h2><canvas id="cycleChart" height="170"></canvas><p class="text-sm text-slate-500 mt-4">Signals are model indicators, not guaranteed market outcomes.</p></div>`;new Chart(document.getElementById("cycleChart"),{type:"bar",data:{labels:d.cycle.labels,datasets:[{label:"Market momentum",data:d.cycle.values}]},options:{scales:{y:{min:-1,max:1}}}});lucide.createIcons();}
+function renderMap(locations){document.getElementById("mapPins").innerHTML=locations.slice(0,8).map((x,i)=>`<button onclick="showMap('${x.name.replace(/'/g,"\\'")}')" style="left:${12+(i*11)%78}%;top:${18+(i*17)%68}%" class="absolute w-9 h-9 rounded-full bg-green-700 text-white shadow-lg grid place-items-center text-xs font-bold">${i+1}</button>`).join("");showMap(locations[0].name);}
+async function showMap(name){const x=await get(`/location/${encodeURIComponent(name)}`);document.getElementById("mapDetails").innerHTML=`<div class="rounded-xl bg-green-50 p-4"><div class="text-sm font-bold">${x.location}</div><div class="text-2xl font-black text-green-700 mt-1">${x.formatted_price}</div><div class="text-sm text-green-700 mt-1">+${x.growth}% expected trend</div><div class="text-xs text-slate-500 mt-3">Tier: ${x.market_tier}</div></div>`;}
+async function runCompare(){const names=[0,1,2,3].map(i=>document.getElementById("c"+i).value);const x=await get("/compare?locations="+names.map(encodeURIComponent).join(","));document.getElementById("compareResult").innerHTML=`<div class="card overflow-auto"><table class="w-full text-sm"><thead class="bg-slate-50"><tr><th class="p-4 text-left">Location</th><th class="p-4">Current Price</th><th class="p-4">Projected</th><th class="p-4">Growth</th><th class="p-4">CAGR</th><th class="p-4">Yield</th><th class="p-4">Tier</th></tr></thead><tbody>${x.items.map(r=>`<tr class="border-t"><td class="p-4 font-semibold">${r.location}</td><td class="p-4 text-center">${r.current}</td><td class="p-4 text-center">${r.projected}</td><td class="p-4 text-center text-green-600 font-bold">+${r.growth}%</td><td class="p-4 text-center">${r.cagr}%</td><td class="p-4 text-center">${r.yield}%</td><td class="p-4 text-center">${r.tier}</td></tr>`).join("")}</tbody></table></div>`;}
+async function renderSaved(items){document.getElementById("savedResult").innerHTML=items.length?items.map(x=>`<div class="card p-5 flex justify-between"><div><b>${x.title}</b><div class="text-xs text-slate-500">${x.created_at}</div></div><div class="font-bold">${x.value}</div></div>`).join(""):`<div class="card p-8 text-center text-slate-500">No saved analyses yet.</div>`;}
+async function downloadReport(){window.open(API+"/report","_blank");}
+function toggleSidebar(){document.getElementById("sidebar").classList.toggle("open");}
+document.querySelectorAll(".nav-btn").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden-page"));document.getElementById("page-"+btn.dataset.page).classList.remove("hidden-page");document.querySelectorAll(".nav-btn").forEach(b=>b.classList.remove("active"));btn.classList.add("active");if(innerWidth<900)toggleSidebar();}));
+init();
+</script>
+</body>
+</html>
