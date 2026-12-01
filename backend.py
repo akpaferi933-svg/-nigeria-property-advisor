@@ -1,16 +1,18 @@
 from datetime import datetime, timezone
 import json
-import sqlite3
 from pathlib import Path
+import sqlite3
 import pandas as pd
 
-DB_PATH = Path(__file__).resolve().parent / "property_advisor.db"
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "property_advisor.db"
 
 DEFAULT_SETTINGS = {
-    "app_name": "Nigeria Property Valuation & Forecast Advisor",
+    "app_name": "WEST REALTY",
+    "app_sub": "PROPERTY INTELLIGENCE",
     "operator_name": "Market Moderator",
     "operator_role": "Property Intelligence Lead",
-    "default_target_year": 2040,
+    "default_target_year": 2030,
     "reachability_ceiling": 10_000_000_000.0,
     "market_regime": "Expansion Cycle (Rising Demand & Cost Pressure)",
     "cycle_volatility": 0.018,
@@ -36,7 +38,8 @@ def init_db() -> None:
                 current_price REAL NOT NULL,
                 target_year INTEGER NOT NULL,
                 projected_base REAL NOT NULL,
-                direction TEXT NOT NULL
+                direction TEXT NOT NULL,
+                timing_signal TEXT NOT NULL
             )
             """
         )
@@ -75,6 +78,19 @@ def init_db() -> None:
                 setting_key TEXT PRIMARY KEY,
                 setting_value TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS model_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                trained_at TEXT NOT NULL,
+                model_name TEXT NOT NULL,
+                rows_used INTEGER NOT NULL,
+                r2_score REAL NOT NULL,
+                mae_naira REAL NOT NULL,
+                notes TEXT NOT NULL
             )
             """
         )
@@ -129,8 +145,8 @@ def save_analysis_record(record: dict) -> None:
             """
             INSERT INTO saved_analyses (
                 created_at, location, tier, property_type,
-                current_price, target_year, projected_base, direction
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                current_price, target_year, projected_base, direction, timing_signal
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 now_iso,
@@ -141,6 +157,7 @@ def save_analysis_record(record: dict) -> None:
                 int(record["Target Year"]),
                 float(record["Projected Base"]),
                 record["Direction"],
+                record.get("Timing Signal", "EVALUATE"),
             ),
         )
         conn.commit()
@@ -149,7 +166,7 @@ def save_analysis_record(record: dict) -> None:
 def fetch_saved_analyses() -> pd.DataFrame:
     init_db()
     with get_connection() as conn:
-        df = pd.read_sql_query(
+        return pd.read_sql_query(
             """
             SELECT
                 created_at AS "Saved At",
@@ -159,13 +176,13 @@ def fetch_saved_analyses() -> pd.DataFrame:
                 current_price AS "Current Price (Auto)",
                 target_year AS "Target Year",
                 projected_base AS "Projected Base",
-                direction AS "Direction"
+                direction AS "Direction",
+                timing_signal AS "Timing Signal"
             FROM saved_analyses
             ORDER BY id DESC
             """,
             conn,
         )
-    return df
 
 
 def clear_saved_analyses_db() -> None:
@@ -225,7 +242,7 @@ def log_moderator_change_if_new(entry: dict) -> bool:
 def fetch_moderator_logs(limit: int = 50) -> pd.DataFrame:
     init_db()
     with get_connection() as conn:
-        df = pd.read_sql_query(
+        return pd.read_sql_query(
             """
             SELECT
                 recorded_at AS "Timestamp",
@@ -244,7 +261,6 @@ def fetch_moderator_logs(limit: int = 50) -> pd.DataFrame:
             conn,
             params=(int(limit),),
         )
-    return df
 
 
 def upsert_market_override(state_name: str, area_name: str, base_price: float, base_cagr: float) -> None:
@@ -282,3 +298,38 @@ def fetch_market_overrides() -> dict:
         }
         for row in rows
     }
+
+
+def record_model_run(model_name: str, rows_used: int, r2_score: float, mae_naira: float, notes: str) -> None:
+    init_db()
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO model_runs (trained_at, model_name, rows_used, r2_score, mae_naira, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (now_iso, model_name, int(rows_used), float(r2_score), float(mae_naira), notes),
+        )
+        conn.commit()
+
+
+def fetch_model_runs(limit: int = 10) -> pd.DataFrame:
+    init_db()
+    with get_connection() as conn:
+        return pd.read_sql_query(
+            """
+            SELECT
+                trained_at AS "Trained At",
+                model_name AS "Model",
+                rows_used AS "Rows",
+                ROUND(r2_score, 3) AS "R2 Score",
+                ROUND(mae_naira, 0) AS "MAE (Naira)",
+                notes AS "Details"
+            FROM model_runs
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            conn,
+            params=(int(limit),),
+        )
