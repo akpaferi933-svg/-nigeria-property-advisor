@@ -1,5 +1,6 @@
 streamlit
 pandas
-pydeck
+numpy
+plotly
 scikit-learn
 joblib
