@@ -32,18 +32,10 @@ st.set_page_config(
 init_db()
 
 
-def fmt_naira(val: float) -> str:
+def fmt_naira(val) -> str:
     if val is None or pd.isna(val):
         return "—"
     return f"₦{int(round(val)):,}"
-
-
-def fmt_naira_short(val: float) -> str:
-    if val >= 1_000_000_000:
-        return f"₦{val / 1_000_000_000:.1f}B"
-    if val >= 1_000_000:
-        return f"₦{val / 1_000_000:.0f}M"
-    return f"₦{val:,.0f}"
 
 
 # Session state defaults
@@ -62,7 +54,7 @@ if "view_record" not in st.session_state:
 if "saved_page_num" not in st.session_state:
     st.session_state.saved_page_num = 1
 
-# Exact Visual Theme CSS matching the UI/UX Design Mockups
+# Visual Theme CSS matching the UI/UX design specifications
 st.markdown(
     """
     <style>
@@ -369,7 +361,12 @@ with st.sidebar:
         if pin_input == "2026":
             st.session_state.admin_unlocked = True
         if st.session_state.admin_unlocked:
-            if st.button("⚙️ Admin Controls", key="nav_admin", type="primary" if st.session_state.active_page == "Admin" else "secondary"):
+            if st.button(
+                "⚙️ Admin Controls",
+                key="nav_admin",
+                type="primary" if st.session_state.active_page == "Admin" else "secondary",
+                use_container_width=True,
+            ):
                 st.session_state.active_page = "Admin"
                 st.rerun()
 
@@ -411,6 +408,101 @@ def make_trend_chart(df: pd.DataFrame, height: int = 270) -> go.Figure:
     return fig
 
 
+def build_nigeria_location_map(map_df: pd.DataFrame, sel_row: pd.Series, map_state: str) -> go.Figure:
+    color_map = {
+        "≥ ₦1.0B (Prime)": "#15803D",
+        "₦500M – ₦999M": "#22C55E",
+        "₦200M – ₦499M": "#4ADE80",
+        "< ₦200M": "#86EFAC",
+    }
+    map_zoom = 5.3 if map_state == "All States + FCT" else 9.5
+    map_center = {"lat": float(sel_row["lat"]), "lon": float(sel_row["lon"])}
+    hover_cols = {
+        "lat": False,
+        "lon": False,
+        "size": False,
+        "band": False,
+        "estimated_price": ":,.0f",
+        "projected_2040": ":,.0f",
+        "total_growth": ":.1f",
+        "market_tier": True,
+    }
+    selected_hover = (
+        f"<b>{sel_row['location_id']}</b><br>"
+        f"Estimated Price: {fmt_naira(sel_row['estimated_price'])}<br>"
+        f"Projected (2040): {fmt_naira(sel_row['projected_2040'])}<br>"
+        f"Growth: +{sel_row['total_growth']:.1f}%<br>"
+        f"Market Tier: {sel_row['market_tier']}<extra></extra>"
+    )
+
+    if hasattr(px, "scatter_map") and hasattr(go, "Scattermap"):
+        fig = px.scatter_map(
+            map_df,
+            lat="lat",
+            lon="lon",
+            color="band",
+            size="size",
+            hover_name="location_id",
+            hover_data=hover_cols,
+            color_discrete_map=color_map,
+            zoom=map_zoom,
+            center=map_center,
+            height=410,
+        )
+        fig.add_trace(
+            go.Scattermap(
+                lat=[float(sel_row["lat"])],
+                lon=[float(sel_row["lon"])],
+                mode="markers+text",
+                marker=dict(size=18, color="#EF4444"),
+                text=[f"📍 {sel_row['location_id']}"],
+                textposition="top center",
+                textfont=dict(size=12, color="#0F172A"),
+                name="Selected Location",
+                hovertemplate=selected_hover,
+            )
+        )
+        fig.update_layout(
+            map_style="carto-positron",
+            margin=dict(l=0, r=0, t=0, b=0),
+            showlegend=False,
+        )
+        return fig
+
+    fig = px.scatter_mapbox(
+        map_df,
+        lat="lat",
+        lon="lon",
+        color="band",
+        size="size",
+        hover_name="location_id",
+        hover_data=hover_cols,
+        color_discrete_map=color_map,
+        zoom=map_zoom,
+        center=map_center,
+        height=410,
+    )
+    fig.add_trace(
+        go.Scattermapbox(
+            lat=[float(sel_row["lat"])],
+            lon=[float(sel_row["lon"])],
+            mode="markers+text",
+            marker=dict(size=18, color="#EF4444"),
+            text=[f"📍 {sel_row['location_id']}"],
+            textposition="top center",
+            textfont=dict(size=12, color="#0F172A"),
+            name="Selected Location",
+            hovertemplate=selected_hover,
+        )
+    )
+    fig.update_layout(
+        mapbox_style="carto-positron",
+        margin=dict(l=0, r=0, t=0, b=0),
+        showlegend=False,
+    )
+    return fig
+
+
 # =========================================================
 # 1. DASHBOARD
 # =========================================================
@@ -418,7 +510,10 @@ if st.session_state.active_page == "Dashboard":
     h_col1, h_col2 = st.columns([4, 1.2])
     with h_col1:
         st.markdown('<div class="page-title">Welcome to the Property Intelligence Dashboard</div>', unsafe_allow_html=True)
-        st.markdown('<div class="page-subtitle">A snapshot of Nigeria\'s property market, price trends and growth opportunities.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="page-subtitle">A snapshot of Nigeria\'s property market, price trends and growth opportunities.</div>',
+            unsafe_allow_html=True,
+        )
     with h_col2:
         market_view = st.selectbox("Market View", ["2026", "2025", "Last 5 Years"], label_visibility="collapsed")
 
@@ -486,7 +581,10 @@ if st.session_state.active_page == "Dashboard":
     # Middle Row: Price Trend Chart + Top Growth Locations
     mid_left, mid_right = st.columns([1.85, 1.15])
     with mid_left:
-        st.markdown('<div class="ui-card"><div style="font-size:1.08rem; font-weight:700; color:#0F172A; margin-bottom:0.4rem;">Nigeria Property Price Trend (National Average)</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="ui-card"><div style="font-size:1.08rem; font-weight:700; color:#0F172A; margin-bottom:0.4rem;">Nigeria Property Price Trend (National Average)</div>',
+            unsafe_allow_html=True,
+        )
         trend_df = get_historical_trend(market_view)
         st.plotly_chart(make_trend_chart(trend_df, height=255), use_container_width=True, config={"displayModeBar": False})
         st.markdown("</div>", unsafe_allow_html=True)
@@ -516,7 +614,7 @@ if st.session_state.active_page == "Dashboard":
         """
         <div class="ui-card" style="margin-bottom:0.5rem;">
             <div style="font-size:1.1rem; font-weight:700; color:#0F172A;">Quick Property Estimate</div>
-            <div style="font-size:0.86rem; color:#64748B; margin-bottom:0.75rem;">Get an estimated market value for a property in any location.</div>
+            <div style="font-size:0.86rem; color:#64748B; margin-bottom:0.2rem;">Get an estimated market value for a property in any location.</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -546,12 +644,18 @@ if st.session_state.active_page == "Dashboard":
 # =========================================================
 elif st.session_state.active_page == "Estimate Price":
     st.markdown('<div class="page-title">Estimate Property Price</div>', unsafe_allow_html=True)
-    st.markdown('<div class="page-subtitle">Get an estimated market value for a property based on location, property type and current market data.</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="page-subtitle">Get an estimated market value for a property based on location, property type and current market data.</div>',
+        unsafe_allow_html=True,
+    )
 
     left_col, right_col = st.columns([1.05, 1.95])
 
     with left_col:
-        st.markdown('<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.75rem;">📋 Property Details</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.75rem;">📋 Property Details</div>',
+            unsafe_allow_html=True,
+        )
         e_state = st.selectbox("State / FCT", get_states(), index=get_states().index(st.session_state.sel_state), key="est_state")
         e_areas = get_areas_for_state(e_state)
         e_area_idx = e_areas.index(st.session_state.sel_area) if st.session_state.sel_area in e_areas else 0
@@ -633,7 +737,7 @@ elif st.session_state.active_page == "Estimate Price":
             unsafe_allow_html=True,
         )
 
-        s_col1, s_col2 = st.columns([1.3, 2.7])
+        s_col1, _ = st.columns([1.3, 2.7])
         with s_col1:
             if st.button("🔖 Save This Valuation", type="secondary", use_container_width=True, key="save_val_btn"):
                 save_analysis(
@@ -653,12 +757,18 @@ elif st.session_state.active_page == "Estimate Price":
 # =========================================================
 elif st.session_state.active_page == "Forecast Value":
     st.markdown('<div class="page-title">Forecast Property Value</div>', unsafe_allow_html=True)
-    st.markdown('<div class="page-subtitle">Estimate how a property\'s value may change over time using different growth scenarios.</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="page-subtitle">Estimate how a property\'s value may change over time using different growth scenarios.</div>',
+        unsafe_allow_html=True,
+    )
 
     f_left, f_right = st.columns([1.05, 2.05])
 
     with f_left:
-        st.markdown('<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.75rem;">🎛️ Forecast Parameters</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.75rem;">🎛️ Forecast Parameters</div>',
+            unsafe_allow_html=True,
+        )
         f_state = st.selectbox("State / FCT", get_states(), index=get_states().index(st.session_state.sel_state), key="fc_state")
         f_areas = get_areas_for_state(f_state)
         f_area_idx = f_areas.index(st.session_state.sel_area) if st.session_state.sel_area in f_areas else 0
@@ -691,7 +801,6 @@ elif st.session_state.active_page == "Forecast Value":
     fc = forecast_property_values(f_state, f_area, f_prop, acq_year, tgt_year, custom_rate)
 
     with f_right:
-        # Top Projected Value Hero + Years Covered + Annualised Growth
         top_a, top_b = st.columns([1.85, 1.15])
         with top_a:
             st.markdown(
@@ -732,8 +841,10 @@ elif st.session_state.active_page == "Forecast Value":
                 unsafe_allow_html=True,
             )
 
-        # Chart + Scenario Legend Cards
-        st.markdown('<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.4rem;">📈 Property Value Forecast</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.4rem;">📈 Property Value Forecast</div>',
+            unsafe_allow_html=True,
+        )
         c_chart, c_leg = st.columns([2.0, 1.0])
         with c_chart:
             df_s = fc["series"]
@@ -773,7 +884,11 @@ elif st.session_state.active_page == "Forecast Value":
                     )
                 )
 
-            max_y = max(df_s["Optimistic"].max() * 1.12, 5_000_000_000) if fc["projected_optimistic"] > 2_000_000_000 else df_s["Optimistic"].max() * 1.15
+            max_y = (
+                max(float(df_s["Optimistic"].max()) * 1.12, 5_000_000_000.0)
+                if fc["projected_optimistic"] > 2_000_000_000
+                else float(df_s["Optimistic"].max()) * 1.15
+            )
             fig_fc.update_layout(
                 height=265,
                 margin=dict(l=10, r=10, t=10, b=10),
@@ -846,7 +961,10 @@ elif st.session_state.active_page == "Market Insights":
     mi_h1, mi_h2 = st.columns([4, 1.2])
     with mi_h1:
         st.markdown('<div class="page-title">Market Insights</div>', unsafe_allow_html=True)
-        st.markdown('<div class="page-subtitle">Key trends, price movements and growth opportunities in Nigeria\'s property market.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="page-subtitle">Key trends, price movements and growth opportunities in Nigeria\'s property market.</div>',
+            unsafe_allow_html=True,
+        )
     with mi_h2:
         mi_view = st.selectbox("Market View", ["2026", "2025", "Last 5 Years"], key="mi_view", label_visibility="collapsed")
 
@@ -900,12 +1018,18 @@ elif st.session_state.active_page == "Market Insights":
 
     r2_left, r2_right = st.columns([1.65, 1.35])
     with r2_left:
-        st.markdown('<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.35rem;">Property Price Trend (National Average)</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.35rem;">Property Price Trend (National Average)</div>',
+            unsafe_allow_html=True,
+        )
         st.plotly_chart(make_trend_chart(get_historical_trend(mi_view), height=235), use_container_width=True, config={"displayModeBar": False})
         st.markdown("</div>", unsafe_allow_html=True)
 
     with r2_right:
-        st.markdown('<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.35rem;">Price Growth by Market Tier (YoY)</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.35rem;">Price Growth by Market Tier (YoY)</div>',
+            unsafe_allow_html=True,
+        )
         tiers_df = pd.DataFrame(
             {
                 "Tier": ["Emerging", "Secondary / Suburban", "Urban Core", "Prime City Core"],
@@ -918,10 +1042,10 @@ elif st.session_state.active_page == "Market Insights":
                 x=tiers_df["Growth"],
                 y=tiers_df["Tier"],
                 orientation="h",
-                marker=dict(color=tiers_df["Color"], cornerradius=6),
+                marker=dict(color=tiers_df["Color"]),
                 text=[f"+{g:.1f}%" for g in tiers_df["Growth"]],
                 textposition="outside",
-                textfont=dict(color="#15803D", size=12, weight="bold"),
+                textfont=dict(color="#15803D", size=12),
             )
         )
         fig_bar.update_layout(
@@ -1003,7 +1127,6 @@ elif st.session_state.active_page == "Location Map":
 
     map_df = build_all_locations_map_df(map_state, map_prop)
 
-    # Interactive location selector to inspect any location on the map
     loc_options = map_df["location_id"].tolist()
     default_loc = "Asokoro, FCT Abuja" if "Asokoro, FCT Abuja" in loc_options else loc_options[0]
     selected_loc_id = st.selectbox("Inspect Location on Map", loc_options, index=loc_options.index(default_loc), key="map_selected_loc")
@@ -1012,58 +1135,7 @@ elif st.session_state.active_page == "Location Map":
     m_left, m_right = st.columns([2.05, 1.0])
     with m_left:
         st.markdown('<div class="ui-card" style="padding:0.75rem;">', unsafe_allow_html=True)
-        fig_map = px.scatter_mapbox(
-            map_df,
-            lat="lat",
-            lon="lon",
-            color="band",
-            size="size",
-            hover_name="location_id",
-            hover_data={
-                "lat": False,
-                "lon": False,
-                "size": False,
-                "band": False,
-                "estimated_price": ":,.0f",
-                "projected_2040": ":,.0f",
-                "total_growth": ":.1f",
-                "market_tier": True,
-            },
-            color_discrete_map={
-                "≥ ₦1.0B (Prime)": "#15803D",
-                "₦500M – ₦999M": "#22C55E",
-                "₦200M – ₦499M": "#4ADE80",
-                "< ₦200M": "#86EFAC",
-            },
-            zoom=5.3 if map_state == "All States + FCT" else 9.5,
-            center={"lat": float(sel_row["lat"]), "lon": float(sel_row["lon"])},
-            height=410,
-        )
-        # Highlight selected marker with a crisp red pin ring
-        fig_map.add_trace(
-            go.Scattermapbox(
-                lat=[sel_row["lat"]],
-                lon=[sel_row["lon"]],
-                mode="markers+text",
-                marker=dict(size=18, color="#EF4444"),
-                text=[f"📍 {sel_row['location_id']}"],
-                textposition="top center",
-                textfont=dict(size=12, color="#0F172A"),
-                name="Selected Location",
-                hovertemplate=(
-                    f"<b>{sel_row['location_id']}</b><br>"
-                    f"Estimated Price: {fmt_naira(sel_row['estimated_price'])}<br>"
-                    f"Projected (2040): {fmt_naira(sel_row['projected_2040'])}<br>"
-                    f"Growth: +{sel_row['total_growth']:.1f}%<br>"
-                    f"Market Tier: {sel_row['market_tier']}<extra></extra>"
-                ),
-            )
-        )
-        fig_map.update_layout(
-            mapbox_style="carto-positron",
-            margin=dict(l=0, r=0, t=0, b=0),
-            showlegend=False,
-        )
+        fig_map = build_nigeria_location_map(map_df, sel_row, map_state)
         st.plotly_chart(fig_map, use_container_width=True, config={"displayModeBar": False})
         st.markdown("</div>", unsafe_allow_html=True)
 
@@ -1100,7 +1172,6 @@ elif st.session_state.active_page == "Location Map":
             unsafe_allow_html=True,
         )
 
-    # Bottom Legend Bar matching Mockup
     st.markdown(
         f"""
         <div class="ui-card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:0.85rem 1.25rem;">
@@ -1256,7 +1327,10 @@ elif st.session_state.active_page == "Compare Locations":
             )
 
         with cl_right:
-            st.markdown('<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.35rem;">📈 Projected Property Value Comparison</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="ui-card"><div style="font-size:1.05rem; font-weight:700; color:#0F172A; margin-bottom:0.35rem;">📈 Projected Property Value Comparison</div>',
+                unsafe_allow_html=True,
+            )
             palette = ["#2563EB", "#16A34A", "#7C3AED", "#F59E0B"]
             fig_comp = go.Figure()
             for idx, r in enumerate(comp_results):
@@ -1379,7 +1453,6 @@ elif st.session_state.active_page == "Saved Analysis":
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
-    # Filter / Search / Sort Controls
     fc1, fc2, fc3 = st.columns([1.6, 1.5, 1.2])
     with fc1:
         filter_tab = st.radio(
@@ -1391,7 +1464,11 @@ elif st.session_state.active_page == "Saved Analysis":
     with fc2:
         search_q = st.text_input("Search", placeholder="🔍 Search by location, property type...", label_visibility="collapsed")
     with fc3:
-        sort_by = st.selectbox("Sort By", ["Date Saved (Newest)", "Current Price (High to Low)", "Total Growth (Highest)"], label_visibility="collapsed")
+        sort_by = st.selectbox(
+            "Sort By",
+            ["Date Saved (Newest)", "Current Price (High to Low)", "Total Growth (Highest)"],
+            label_visibility="collapsed",
+        )
 
     filtered = records
     if filter_tab.startswith("Valuations"):
@@ -1425,7 +1502,6 @@ elif st.session_state.active_page == "Saved Analysis":
             unsafe_allow_html=True,
         )
 
-    # Pagination (5 per page matching mockup)
     per_page = 5
     total_filtered = len(filtered)
     total_pages = max(1, (total_filtered + per_page - 1) // per_page)
@@ -1436,9 +1512,22 @@ elif st.session_state.active_page == "Saved Analysis":
 
     st.markdown('<div class="ui-card">', unsafe_allow_html=True)
     hdr_cols = st.columns([1.0, 1.6, 1.3, 1.2, 1.25, 0.9, 0.75, 0.95, 0.85])
-    headers = ["Analysis Type", "Location", "Property Type", "Current Price (₦)", "Projected Price (₦)", "Total Growth", "Target Year", "Date Saved", "Actions"]
+    headers = [
+        "Analysis Type",
+        "Location",
+        "Property Type",
+        "Current Price (₦)",
+        "Projected Price (₦)",
+        "Total Growth",
+        "Target Year",
+        "Date Saved",
+        "Actions",
+    ]
     for col, h_txt in zip(hdr_cols, headers):
-        col.markdown(f"<div style='font-size:0.8rem; font-weight:700; color:#475569; padding-bottom:0.4rem; border-bottom:1px solid #E2E8F0;'>{h_txt}</div>", unsafe_allow_html=True)
+        col.markdown(
+            f"<div style='font-size:0.8rem; font-weight:700; color:#475569; padding-bottom:0.4rem; border-bottom:1px solid #E2E8F0;'>{h_txt}</div>",
+            unsafe_allow_html=True,
+        )
 
     if not page_rows:
         st.info("No saved analyses match your current filter.")
@@ -1494,6 +1583,7 @@ elif st.session_state.active_page == "Saved Analysis":
     st.markdown("</div>", unsafe_allow_html=True)
 
 
+# =========================================================
 # 8. RESTRICTED ADMIN SECTION (Hidden from normal users)
 # =========================================================
 elif st.session_state.active_page == "Admin":
